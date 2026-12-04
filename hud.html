@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATLAS</title>
+<style>
+:root {
+  --fond: #060d1a;
+  --fond-2: #0a1628;
+  --panneau: rgba(12, 26, 48, 0.72);
+  --bord: rgba(96, 165, 250, 0.18);
+  --texte: #e6f0ff;
+  --doux: #8aa4c8;
+  --bleu: #3b82f6;
+  --ciel: #38bdf8;
+  --ok: #34d399;
+  --ko: #f87171;
+  --ambre: #fbbf24;
+  --rayon: 16px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: radial-gradient(120% 90% at 50% 0%, #0d2244 0%, var(--fond) 60%) fixed;
+  color: var(--texte);
+  font: 15px/1.5 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+}
+canvas#vagues { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+
+/* ------------------------------------------------------------ barre haute */
+header {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 5;
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 20px;
+}
+.marque { font-weight: 700; letter-spacing: 0.32em; font-size: 15px; }
+.etat {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px; border-radius: 999px;
+  background: var(--panneau); border: 1px solid var(--bord);
+  font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--doux);
+  backdrop-filter: blur(10px);
+}
+.etat i { width: 8px; height: 8px; border-radius: 50%; background: var(--doux);
+  box-shadow: 0 0 10px currentColor; transition: background .3s; }
+.espace { flex: 1; }
+.heure { color: var(--doux); font-variant-numeric: tabular-nums; font-size: 13px; }
+button, select, input, textarea { font: inherit; color: inherit; }
+.bouton {
+  background: var(--panneau); border: 1px solid var(--bord); border-radius: 999px;
+  padding: 7px 14px; cursor: pointer; backdrop-filter: blur(10px);
+  transition: border-color .2s, background .2s;
+}
+.bouton:hover { border-color: rgba(96,165,250,.5); }
+.bouton.actif { background: rgba(59,130,246,.28); border-color: rgba(96,165,250,.6); }
+
+/* ------------------------------------------------------------ chat */
+main {
+  position: fixed; z-index: 2;
+  left: 50%; transform: translateX(-50%);
+  top: 64px; bottom: 26vh;
+  width: min(760px, calc(100% - 32px));
+  display: flex; flex-direction: column; gap: 10px;
+}
+#fil {
+  flex: 1; overflow-y: auto; padding: 8px 4px;
+  display: flex; flex-direction: column; gap: 10px;
+  scrollbar-width: thin; scrollbar-color: rgba(96,165,250,.3) transparent;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+}
+.bulle {
+  max-width: 82%; padding: 10px 14px; border-radius: var(--rayon);
+  white-space: pre-wrap; word-wrap: break-word;
+  backdrop-filter: blur(12px);
+  animation: entree .25s ease-out;
+}
+@keyframes entree { from { opacity: 0; transform: translateY(6px); } }
+.bulle.vous { align-self: flex-end; background: rgba(59,130,246,.32);
+  border: 1px solid rgba(96,165,250,.35); border-bottom-right-radius: 4px; }
+.bulle.atlas { align-self: flex-start; background: var(--panneau);
+  border: 1px solid var(--bord); border-bottom-left-radius: 4px; }
+.outil { align-self: flex-start; font-size: 12px; color: var(--doux); padding: 0 6px; }
+.outil b { color: var(--ciel); font-weight: 600; }
+.accueil { margin: auto; text-align: center; color: var(--doux); max-width: 420px; }
+.accueil h1 { font-size: 28px; font-weight: 600; color: var(--texte); margin: 0 0 6px; }
+.frappe span { display: inline-block; width: 6px; height: 6px; margin: 0 2px;
+  border-radius: 50%; background: var(--ciel); animation: rebond 1s infinite; }
+.frappe span:nth-child(2) { animation-delay: .15s; }
+.frappe span:nth-child(3) { animation-delay: .3s; }
+@keyframes rebond { 0%,80%,100% { opacity: .25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-4px); } }
+
+form#saisie {
+  display: flex; gap: 8px; align-items: flex-end;
+  background: var(--panneau); border: 1px solid var(--bord);
+  border-radius: 22px; padding: 6px 6px 6px 14px; backdrop-filter: blur(14px);
+}
+form#saisie:focus-within { border-color: rgba(96,165,250,.55); }
+#message {
+  flex: 1; resize: none; border: 0; outline: 0; background: transparent;
+  max-height: 140px; padding: 8px 0; line-height: 1.45;
+}
+#message::placeholder { color: var(--doux); }
+.rond {
+  width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; flex: none;
+}
+#envoyer { background: linear-gradient(135deg, var(--bleu), var(--ciel)); }
+#envoyer:disabled { opacity: .4; cursor: default; }
+#voixChat { background: transparent; color: var(--doux); }
+#voixChat.actif { color: var(--ciel); }
+.rond svg { width: 18px; height: 18px; }
+
+.bandeau {
+  position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 6;
+  padding: 8px 16px; border-radius: 999px; font-size: 13px;
+  background: rgba(251,191,36,.16); border: 1px solid rgba(251,191,36,.5); color: var(--ambre);
+  display: none;
+}
+.releve {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 2;
+  display: flex; gap: 18px; flex-wrap: wrap; justify-content: center;
+  font-size: 12px; color: var(--doux); padding: 0 16px;
+}
+.releve b { color: var(--texte); font-weight: 500; }
+.pastille { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ko); margin-right: 6px; vertical-align: 1px; }
+.pastille.enligne { background: var(--ok); }
+
+/* ------------------------------------------------------------ tiroir reglages */
+aside#tiroir {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 10;
+  width: min(420px, 100%); padding: 20px 20px 40px;
+  background: rgba(8, 18, 36, 0.94); border-left: 1px solid var(--bord);
+  backdrop-filter: blur(18px); overflow-y: auto;
+  transform: translateX(100%); transition: transform .28s ease;
+}
+aside#tiroir.ouvert { transform: none; }
+aside h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.sous { color: var(--doux); font-size: 13px; margin: 4px 0 0; }
+section.groupe {
+  margin-top: 18px; padding: 14px; border-radius: 14px;
+  background: rgba(16, 34, 62, .55); border: 1px solid var(--bord);
+}
+section.groupe h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--ciel); font-weight: 600; }
+label.champ { display: block; font-size: 13px; color: var(--doux); margin: 10px 0 4px; }
+label.champ small { color: #5f7aa0; }
+select, input[type=text], textarea.bloc {
+  width: 100%; padding: 8px 10px; border-radius: 10px;
+  background: rgba(4, 12, 26, .7); border: 1px solid var(--bord); outline: 0;
+}
+select:focus, textarea.bloc:focus { border-color: rgba(96,165,250,.55); }
+textarea.bloc { min-height: 150px; resize: vertical; line-height: 1.45; }
+.ligne { display: flex; gap: 8px; align-items: center; }
+.ligne > select { flex: 1; }
+.modes { display: flex; gap: 6px; }
+.modes .bouton { flex: 1; border-radius: 10px; }
+.curseur { display: flex; align-items: center; gap: 10px; }
+.curseur input { flex: 1; accent-color: var(--bleu); }
+.curseur output { min-width: 42px; text-align: right; color: var(--texte);
+  font-variant-numeric: tabular-nums; font-size: 13px; }
+.interrupteur { display: flex; justify-content: space-between; align-items: center;
+  margin-top: 10px; font-size: 14px; }
+.interrupteur input { width: 40px; height: 22px; accent-color: var(--bleu); }
+#statut { position: sticky; bottom: -40px; margin-top: 14px; min-height: 20px;
+  font-size: 13px; color: var(--doux); }
+#statut.ok { color: var(--ok); } #statut.ko { color: var(--ko); }
+a { color: var(--ciel); }
+.fermer { float: right; }
+
+
+/* ------------------------------------------------------------ ecran (cartes) */
+#ecran {
+  position: fixed; z-index: 4; top: 64px; bottom: 60px;
+  right: 20px; width: min(540px, 44vw);
+  display: none; flex-direction: column;
+  background: rgba(10, 22, 42, 0.86); border: 1px solid var(--bord);
+  border-radius: 20px; backdrop-filter: blur(18px);
+  box-shadow: 0 20px 60px rgba(0,0,0,.45);
+  animation: entree .3s ease-out;
+}
+body.ecran-ouvert #ecran { display: flex; }
+@media (min-width: 1000px) {
+  body.ecran-ouvert main { left: calc((100% - min(540px, 44vw) - 40px) / 2);
+    width: min(620px, calc(100% - min(540px, 44vw) - 72px)); }
+}
+.ecran-tete { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--bord); }
+.ecran-tete .type { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ciel); }
+.ecran-tete h4 { margin: 0; font-size: 16px; font-weight: 600; flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ecran-corps { flex: 1; overflow-y: auto; padding: 14px 16px 18px;
+  scrollbar-width: thin; scrollbar-color: rgba(96,165,250,.3) transparent; }
+.mail-entetes { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px;
+  font-size: 13px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--bord); }
+.mail-entetes dt { color: var(--doux); } .mail-entetes dd { margin: 0; word-break: break-word; }
+.mail-corps, .texte-corps { white-space: pre-wrap; word-wrap: break-word; line-height: 1.6; }
+.badge { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 999px; margin-bottom: 12px;
+  background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.4); color: var(--ok); }
+.liste-mails { display: flex; flex-direction: column; gap: 8px; }
+.liste-mails .item { padding: 10px 12px; border-radius: 12px; background: rgba(16,34,62,.6);
+  border: 1px solid var(--bord); }
+.liste-mails .ligne1 { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.liste-mails .num { color: var(--ciel); font-variant-numeric: tabular-nums; }
+.liste-mails .de { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.liste-mails .date { color: var(--doux); font-size: 12px; }
+.liste-mails .objet { margin-top: 2px; }
+.liste-mails .extrait { margin-top: 4px; color: var(--doux); font-size: 13px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.liste-mails .point { width: 7px; height: 7px; border-radius: 50%; background: var(--ciel); flex: none; }
+.galerie { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.galerie button { padding: 0; border: 1px solid var(--bord); border-radius: 12px; overflow: hidden;
+  background: rgba(4,12,26,.6); cursor: zoom-in; aspect-ratio: 4 / 3; }
+.galerie img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; }
+.galerie button { position: relative; }
+.galerie .numero { position: absolute; top: 6px; left: 6px; min-width: 22px; height: 22px; padding: 0 6px;
+  border-radius: 999px; background: rgba(4,12,26,.8); border: 1px solid rgba(96,165,250,.45);
+  font-size: 12px; line-height: 20px; color: var(--texte); }
+.galerie button.vide { cursor: default; display: grid; place-items: center; color: var(--doux); font-size: 12px; }
+.liste-mails .item { cursor: pointer; transition: border-color .2s; }
+.liste-mails .item:hover { border-color: rgba(96,165,250,.55); }
+.galerie button:hover img { transform: scale(1.04); }
+.resultats { display: flex; flex-direction: column; gap: 12px; }
+.resultats a { font-weight: 600; text-decoration: none; }
+.resultats a:hover { text-decoration: underline; }
+.resultats .hote { font-size: 12px; color: var(--doux); }
+.resultats p { margin: 4px 0 0; font-size: 13px; color: #c3d4ee; }
+#visionneuse { position: fixed; inset: 0; z-index: 20; display: none; place-items: center;
+  background: rgba(2, 6, 14, .9); cursor: zoom-out; padding: 24px; }
+#visionneuse.ouvert { display: grid; }
+#visionneuse img { max-width: 100%; max-height: calc(100vh - 110px); border-radius: 12px;
+  box-shadow: 0 20px 80px rgba(0,0,0,.6); }
+#visionneuse .legende { margin-top: 12px; text-align: center; font-size: 13px; color: var(--doux); }
+@media (max-width: 999px) {
+  #ecran { left: 12px; right: 12px; width: auto; top: 58px; bottom: calc(18vh + 70px); }
+}
+
+@media (max-width: 640px) {
+  header { padding: 10px 12px; gap: 8px; }
+  .heure { display: none; }
+  main { top: 56px; bottom: 18vh; }
+  .bulle { max-width: 90%; }
+  .releve { display: none; }
+}
+</style>
+</head>
+<body>
+<canvas id="vagues"></canvas>
+
+<header>
+  <span class="marque">ATLAS</span>
+  <span class="etat" id="etat"><i id="etatPoint"></i><span id="etatTexte">Veille</span></span>
+  <span class="espace"></span>
+  <span class="heure" id="heure">--:--</span>
+  <button class="bouton" id="ouvrir" type="button" aria-controls="tiroir"
+          aria-expanded="false">⚙ Réglages</button>
+</header>
+
+<div class="bandeau" id="bandeauConfirm">En attente de confirmation : réponds « oui » ou « non »</div>
+<div class="bandeau" id="bandeauMuet" style="background:rgba(248,113,113,.14);border-color:rgba(248,113,113,.5);color:var(--ko)">
+  Micro indisponible ou coupé : utilise le chat</div>
+
+<main>
+  <div id="fil" aria-live="polite">
+    <div class="accueil" id="accueil">
+      <h1>Bonjour 👋</h1>
+      Dis « <span class="mot-reveil">Atlas</span> » ou écris-moi ci-dessous.
+    </div>
+  </div>
+  <form id="saisie" autocomplete="off">
+    <textarea id="message" rows="1" placeholder="Écris à ATLAS…" maxlength="2000"></textarea>
+    <button class="rond" id="voixChat" type="button" title="Lire aussi les réponses à voix haute">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+    </button>
+    <button class="rond" id="envoyer" type="submit" title="Envoyer (Entrée)" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    </button>
+  </form>
+</main>
+
+
+<section id="ecran" aria-label="Écran d'ATLAS">
+  <div class="ecran-tete">
+    <span class="type" id="ecranType"></span>
+    <h4 id="ecranTitre"></h4>
+    <button class="bouton" id="ecranFermer" type="button" title="Fermer (Échap)">×</button>
+  </div>
+  <div class="ecran-corps" id="ecranCorps"></div>
+</section>
+<div id="visionneuse" role="dialog" aria-label="Image">
+  <div><img id="visionneuseImg" alt="" referrerpolicy="no-referrer">
+    <div class="legende" id="visionneuseLegende"></div></div>
+</div>
+
+<div class="releve">
+  <span><span class="pastille" id="pastille"></span><b id="vSysteme">Hors ligne</b></span>
+  <span>Modèle <b id="vModele">—</b></span>
+  <span>Écoute <b id="vEcoute">—</b></span>
+  <span>Mode <b id="vRoutage">—</b></span>
+</div>
+
+<aside id="tiroir" aria-hidden="true">
+  <button class="bouton fermer" id="fermer" type="button">× Fermer</button>
+  <h2>Réglages</h2>
+  <p class="sous" id="actif">Chargement…</p>
+
+  <section class="groupe">
+    <h3>Assistant</h3>
+    <label class="champ" for="personnalite">Personnalité</label>
+    <select id="personnalite"></select>
+    <div class="interrupteur">
+      <span>Lire les réponses du chat à voix haute</span>
+      <input type="checkbox" id="chatVoix">
+    </div>
+    <label class="champ" for="prompt">Prompt système personnel
+      <small>— ce qu'ATLAS doit savoir sur toi, ton style… (lignes « # » ignorées)</small></label>
+    <textarea class="bloc" id="prompt" spellcheck="true"></textarea>
+    <div class="ligne" style="margin-top:8px">
+      <span class="espace"></span>
+      <button class="bouton" id="enregistrerPrompt" type="button">Enregistrer le prompt</button>
+    </div>
+  </section>
+
+  <section class="groupe">
+    <h3>Cerveau</h3>
+    <label class="champ">Mode</label>
+    <div class="modes" id="modes">
+      <button class="bouton" type="button" data-mode="local">Local</button>
+      <button class="bouton" type="button" data-mode="hybride">Hybride</button>
+      <button class="bouton" type="button" data-mode="qualite">Qualité</button>
+    </div>
+    <label class="champ" for="modeleLocal">Modèle local (Ollama)</label>
+    <div class="ligne">
+      <select id="modeleLocal"></select>
+      <button class="bouton" id="activerLocal" type="button">Activer</button>
+    </div>
+    <p class="sous" id="ollama"></p>
+  </section>
+
+  <section class="groupe">
+    <h3>Voix</h3>
+    <label class="champ" for="voixPiper">Voix (Piper, locale)</label>
+    <select id="voixPiper"></select>
+    <label class="champ" for="vitesseVoix">Vitesse de parole <small>— plus haut = plus lent</small></label>
+    <div class="curseur"><input type="range" id="vitesseVoix" min="0.7" max="1.4" step="0.05">
+      <output id="oVitesseVoix"></output></div>
+    <label class="champ" for="moteurVoix">Moteur de synthèse</label>
+    <div class="ligne">
+      <select id="moteurVoix"></select>
+      <button class="bouton" id="testerVoix" type="button">Tester</button>
+    </div>
+  </section>
+
+  <section class="groupe">
+    <h3>Écoute <small style="text-transform:none;letter-spacing:0;color:#5f7aa0">— au prochain démarrage</small></h3>
+    <label class="champ" for="whisper">Transcription (Whisper, sur le processeur)
+      <small>— plus gros = plus précis mais plus lent</small></label>
+    <select id="whisper"></select>
+    <label class="champ" for="seuilReveil">Sensibilité du « <span class="mot-reveil">Atlas</span> »
+      <small>— bas = se réveille plus facilement</small></label>
+    <div class="curseur"><input type="range" id="seuilReveil" min="0.2" max="0.9" step="0.05">
+      <output id="oSeuilReveil"></output></div>
+    <label class="champ" for="silenceFin">Pause de réflexion <small style="color:#5f7aa0">(silence toléré avant qu'ATLAS réponde)</small></label>
+    <div class="curseur"><input type="range" id="silenceFin" min="0.5" max="4" step="0.1">
+      <output id="oSilenceFin"></output></div>
+    <div class="interrupteur">
+      <span>Fin de phrase intelligente <small style="color:#5f7aa0">(répond plus vite quand tu as fini)</small></span>
+      <input type="checkbox" id="finIntelligente">
+    </div>
+    <label class="champ" for="dureeSuite">Écoute après une réponse (sans redire « <span class="mot-reveil">Atlas</span> »)</label>
+    <div class="curseur"><input type="range" id="dureeSuite" min="0" max="30" step="1">
+      <output id="oDureeSuite"></output></div>
+  </section>
+
+  <p class="sous" style="margin-top:16px"><a id="lienPanneau" href="#" target="_blank" rel="noopener">Panneau complet →</a>
+    <small>(nécessite serveur.actif)</small></p>
+  <div id="statut" role="status"></div>
+</aside>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------- etat
+const S = { etat: "veille", niveauCible: 0, niveau: 0, enligne: false, muet: false,
+            modele: "—", stt: "—", routage: "—", chatVoix: false };
+
+const ETATS = {
+  veille:    { texte: "Veille",    couleur: "#60a5fa", vitesse: 0.35, ampl: 0.35 },
+  ecoute:    { texte: "Écoute",    couleur: "#38bdf8", vitesse: 0.9,  ampl: 0.55 },
+  reflexion: { texte: "Réflexion", couleur: "#818cf8", vitesse: 1.6,  ampl: 0.5  },
+  parole:    { texte: "Parole",    couleur: "#22d3ee", vitesse: 1.2,  ampl: 0.85 },
+  pause:     { texte: "Pause jeu", couleur: "#64748b", vitesse: 0.12, ampl: 0.15 },
+  jeu:       { texte: "Veille · mode jeu", couleur: "#34d399", vitesse: 0.25, ampl: 0.25 },
+  muet:      { texte: "Micro coupé", couleur: "#f87171", vitesse: 0.15, ampl: 0.15 },
+};
+
+// ------------------------------------------------------------- vagues
+const canvas = $("vagues");
+const ctx = canvas.getContext("2d");
+let L = 0, H = 0;
+function redimensionner() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  L = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = Math.round(L * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", redimensionner);
+
+// Couches de la plus lointaine a la plus proche : [teinte RGB, opacite, frequence, phase, hauteur]
+const COUCHES = [
+  [[30, 64, 175], 0.35, 1.1, 0.0, 0.92],
+  [[37, 99, 235], 0.30, 1.6, 1.7, 0.84],
+  [[59, 130, 246], 0.28, 2.1, 3.1, 0.76],
+  [[56, 189, 248], 0.22, 2.7, 4.4, 0.70],
+  [[125, 211, 252], 0.16, 3.4, 5.9, 0.64],
+];
+let temps = 0, vitesse = 0.35, ampl = 0.35, dernier = performance.now();
+
+function dessiner(maintenant) {
+  requestAnimationFrame(dessiner);
+  const dt = Math.min((maintenant - dernier) / 1000, 0.05);
+  dernier = maintenant;
+  const cible = ETATS[S.etat] || ETATS.veille;
+  S.niveau += (S.niveauCible - S.niveau) * 0.12;
+  vitesse += (cible.vitesse - vitesse) * 0.04;
+  ampl += (cible.ampl + S.niveau * 1.4 - ampl) * 0.08;
+  temps += dt * vitesse;
+
+  ctx.clearRect(0, 0, L, H);
+  const base = H * (L < 640 ? 0.86 : 0.8);
+  const hauteur = Math.min(H * 0.16, 140) * ampl;
+
+  COUCHES.forEach(([rgb, alpha, freq, phase, echelle], i) => {
+    const grad = ctx.createLinearGradient(0, base - hauteur * 1.5, 0, H);
+    grad.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`);
+    grad.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    const pas = Math.max(6, L / 160);
+    for (let x = 0; x <= L + pas; x += pas) {
+      const u = x / L;
+      // Enveloppe : les vagues sont plus hautes au centre, calmes sur les bords.
+      const env = 0.35 + 0.65 * Math.sin(Math.PI * u);
+      const y = base - i * 8
+        - Math.sin(u * Math.PI * 2 * freq + temps * (1.2 + i * 0.35) + phase) * hauteur * echelle * env
+        - Math.sin(u * Math.PI * 2 * freq * 2.3 - temps * (0.8 + i * 0.2) + phase * 1.7)
+          * hauteur * 0.28 * env;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(L, H);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    // Liseré lumineux sur la crête de la vague la plus proche.
+    if (i === COUCHES.length - 1) {
+      ctx.strokeStyle = `rgba(186,230,253,${0.25 + S.niveau * 0.5})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  });
+}
+
+// ------------------------------------------------------------- chat
+const fil = $("fil");
+function enBas() { fil.scrollTop = fil.scrollHeight; }
+function retirerAccueil() { const a = $("accueil"); if (a) a.remove(); }
+function ajouter(classe, texte) {
+  retirerAccueil();
+  const d = document.createElement("div");
+  d.className = classe;
+  d.textContent = texte;
+  fil.insertBefore(d, $("frappe") || null);
+  while (fil.children.length > 120) fil.removeChild(fil.firstChild);
+  enBas();
+  return d;
+}
+function ajouterOutil(nom, detail) {
+  retirerAccueil();
+  const d = document.createElement("div");
+  d.className = "outil";
+  d.append("⚙ ");
+  const b = document.createElement("b"); b.textContent = nom; d.append(b);
+  if (detail) d.append(" · " + detail);
+  fil.insertBefore(d, $("frappe") || null);
+  enBas();
+}
+function indicateurFrappe(actif) {
+  const f = $("frappe");
+  if (actif && !f) {
+    const d = document.createElement("div");
+    d.id = "frappe"; d.className = "bulle atlas frappe";
+    d.innerHTML = "<span></span><span></span><span></span>";
+    fil.appendChild(d); enBas();
+  } else if (!actif && f) f.remove();
+}
+
+const zone = $("message");
+function ajusterZone() {
+  zone.style.height = "auto";
+  zone.style.height = Math.min(zone.scrollHeight, 140) + "px";
+  $("envoyer").disabled = !zone.value.trim();
+}
+zone.addEventListener("input", ajusterZone);
+zone.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault(); $("saisie").requestSubmit();
+  }
+});
+$("saisie").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const texte = zone.value.trim();
+  if (!texte) return;
+  zone.value = ""; ajusterZone();
+  envoyerTexte(texte);
+});
+async function envoyerTexte(texte) {
+  if (location.protocol === "file:") {
+    appliquer({ t: "vous", texte }); appliquer({ t: "jarvis", texte: "(Démo) Je ne suis pas connecté." });
+    return;
+  }
+  try {
+    const rep = await poster("/api/message", { texte });
+    if (!rep.ok) ajouter("bulle atlas", "⚠ " + (rep.message || "Message refusé"));
+  } catch (err) {
+    ajouter("bulle atlas", "⚠ ATLAS est injoignable. Il est lancé ?");
+  }
+}
+
+async function poster(url, donnees) {
+  const rep = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Jarvis-HUD": "1" },
+    body: JSON.stringify(donnees),
+  });
+  return rep.json();
+}
+
+$("voixChat").addEventListener("click", () => envoyerControle({ action: "chat_voix", valeur: !S.chatVoix }));
+function majVoixChat() {
+  $("voixChat").classList.toggle("actif", S.chatVoix);
+  $("voixChat").title = S.chatVoix ? "Réponses du chat lues à voix haute (cliquer pour couper)"
+                                   : "Réponses du chat en texte seulement (cliquer pour les entendre)";
+  $("chatVoix").checked = S.chatVoix;
+}
+
+// ------------------------------------------------------------- releve / etat
+function majReleve() {
+  const e = ETATS[S.etat] || ETATS.veille;
+  $("etatTexte").textContent = e.texte;
+  $("etatPoint").style.background = e.couleur;
+  $("etatPoint").style.color = e.couleur;
+  $("vSysteme").textContent = S.enligne ? "En ligne" : "Hors ligne";
+  $("pastille").classList.toggle("enligne", S.enligne);
+  $("vModele").textContent = S.modele || "—";
+  $("vEcoute").textContent = S.stt || "—";
+  $("vRoutage").textContent = S.routage || "—";
+  $("bandeauMuet").style.display = S.muet ? "block" : "none";
+  indicateurFrappe(S.etat === "reflexion");
+}
+function majHeure() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  $("heure").textContent = `${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function appliquer(ev) {
+  switch (ev.t) {
+    case "etat": S.etat = ev.v; majReleve(); break;
+    case "niveau": S.niveauCible = ev.v; break;
+    case "config": S.modele = ev.modele; S.stt = ev.stt; majReleve(); break;
+    case "routage": S.routage = ev.v; majReleve(); break;
+    case "vous": ajouter("bulle vous", ev.texte); break;
+    case "jarvis": indicateurFrappe(false); ajouter("bulle atlas", ev.texte); break;
+    case "outil": ajouterOutil(ev.nom, ev.detail); break;
+    case "confirmation": $("bandeauConfirm").style.display = ev.v ? "block" : "none"; break;
+    case "micro": S.muet = ev.v; majReleve(); break;
+    case "carte": afficherCarte(ev.carte); break;
+    case "reveil": document.querySelectorAll(".mot-reveil").forEach((e) => { e.textContent = ev.v; }); break;
+    case "agrandir": {
+      const imgs = (CARTE && CARTE.images) || [];
+      if (ev.index >= 0 && imgs[ev.index]) ouvrirVisionneuse(imgs[ev.index]);
+      else $("visionneuse").classList.remove("ouvert");
+      break;
+    }
+  }
+}
+
+function connecter() {
+  const source = new EventSource("/flux");
+  let premier = true;
+  source.onopen = () => {
+    S.enligne = true; majReleve();
+    // A la reconnexion, le serveur rejoue l'historique : on repart d'un fil vide.
+    if (!premier) { fil.replaceChildren(); }
+    premier = false;
+  };
+  source.onmessage = (e) => { try { appliquer(JSON.parse(e.data)); } catch (err) {} };
+  source.onerror = () => { S.enligne = false; majReleve(); };
+}
+
+// ------------------------------------------------------------- reglages
+let C = null, occupe = false;
+
+function statut(texte, ok = null) {
+  const el = $("statut");
+  el.textContent = texte || "";
+  el.classList.toggle("ok", ok === true);
+  el.classList.toggle("ko", ok === false);
+}
+function remplir(select, valeurs, courant, libelle) {
+  select.replaceChildren();
+  for (const v of valeurs) {
+    const o = document.createElement("option");
+    o.value = String(v); o.textContent = libelle ? libelle(v) : String(v);
+    o.selected = String(v) === String(courant);
+    select.appendChild(o);
+  }
+}
+const NOMS_PERSO = { atlas: "ATLAS (chaleureux, direct)", jarvis_sarcastique: "Majordome pince-sans-rire",
+                     neutre: "Neutre", concis: "Très concis" };
+const NOMS_MOTEUR = { auto: "Auto", piper: "Piper (local)", kokoro: "Kokoro (local)",
+                      elevenlabs: "ElevenLabs (payant)", windows: "Windows" };
+const NOMS_WHISPER = { tiny: "tiny · très rapide, peu précis", base: "base · rapide",
+                       small: "small · équilibré (conseillé)", medium: "medium · précis, lent" };
+
+function curseur(id, valeur, format) {
+  const input = $(id), sortie = $("o" + id[0].toUpperCase() + id.slice(1));
+  input.value = valeur;
+  const maj = () => { sortie.textContent = format(Number(input.value)); };
+  input.oninput = maj; maj();
+}
+
+function afficher(d) {
+  C = d;
+  $("actif").textContent = "Actif · " + (d.modele_actif || "inconnu");
+  document.querySelectorAll("#modes [data-mode]").forEach((b) =>
+    b.classList.toggle("actif", b.dataset.mode === d.mode));
+  const locaux = d.local.modeles.length ? d.local.modeles : [d.local.modele];
+  remplir($("modeleLocal"), locaux, d.local.modele);
+  $("ollama").textContent = d.local.joignable
+    ? locaux.length + " modèle(s) installé(s)" : "Ollama est hors ligne";
+  remplir($("moteurVoix"), d.voix.moteurs, d.voix.moteur, (m) => NOMS_MOTEUR[m] || m);
+
+  remplir($("voixPiper"), d.piper.voix.map((v) => v.valeur), d.piper.actuelle,
+    (val) => (d.piper.voix.find((v) => v.valeur === val) || {}).nom || val);
+  curseur("vitesseVoix", d.piper.vitesse, (v) => "× " + (1 / v).toFixed(2));
+  const a = d.assistant;
+  remplir($("personnalite"), a.personnalites, a.personnalite, (p) => NOMS_PERSO[p] || p);
+  S.chatVoix = a.chat_voix; majVoixChat();
+  if (document.activeElement !== $("prompt")) $("prompt").value = a.prompt_systeme || "";
+
+  const e = d.ecoute;
+  remplir($("whisper"), e.whispers, e.whisper, (w) => NOMS_WHISPER[w] || w);
+  curseur("seuilReveil", e.seuil_reveil, (v) => v.toFixed(2));
+  curseur("silenceFin", e.silence_fin, (v) => v.toFixed(1) + " s");
+  curseur("dureeSuite", e.duree_suite, (v) => v ? v.toFixed(0) + " s" : "off");
+  $("finIntelligente").checked = e.fin_intelligente;
+  $("lienPanneau").href = d.panneau_url;
+}
+
+async function charger(silencieux = false) {
+  if (location.protocol === "file:") return;
+  if (!silencieux) statut("Chargement…");
+  try {
+    const rep = await fetch("/api/controle", { cache: "no-store" });
+    const d = await rep.json();
+    if (!rep.ok || !d.ok) throw new Error(d.message || "Configuration indisponible");
+    afficher(d);
+    if (!silencieux) statut("");
+  } catch (err) { statut(err.message || "Configuration indisponible", false); }
+}
+
+async function envoyerControle(donnees) {
+  if (occupe || location.protocol === "file:") return;
+  occupe = true; statut("Application…");
+  try {
+    const d = await poster("/api/controle", donnees);
+    if (d.ok && donnees.action !== "tester_voix") await charger(true);
+    statut(d.message || (d.ok ? "Appliqué" : "Échec"), Boolean(d.ok));
+  } catch (err) { statut(err.message || "Commande impossible", false); }
+  finally { occupe = false; }
+}
+
+function tiroir(force) {
+  const t = $("tiroir");
+  const ouvert = force === undefined ? !t.classList.contains("ouvert") : Boolean(force);
+  t.classList.toggle("ouvert", ouvert);
+  t.setAttribute("aria-hidden", String(!ouvert));
+  $("ouvrir").setAttribute("aria-expanded", String(ouvert));
+  if (ouvert) charger();
+}
+
+$("ouvrir").addEventListener("click", () => tiroir());
+$("fermer").addEventListener("click", () => tiroir(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") tiroir(false); });
+document.querySelectorAll("#modes [data-mode]").forEach((b) =>
+  b.addEventListener("click", () => envoyerControle({ action: "mode", valeur: b.dataset.mode })));
+$("activerLocal").addEventListener("click", () =>
+  envoyerControle({ action: "modele_local", modele: $("modeleLocal").value }));
+$("moteurVoix").addEventListener("change", (e) =>
+  envoyerControle({ action: "moteur_voix", valeur: e.target.value }));
+$("testerVoix").addEventListener("click", () => envoyerControle({ action: "tester_voix" }));
+$("personnalite").addEventListener("change", (e) =>
+  envoyerControle({ action: "personnalite", valeur: e.target.value }));
+$("voixPiper").addEventListener("change", (e) =>
+  envoyerControle({ action: "voix_piper", valeur: e.target.value }));
+$("vitesseVoix").addEventListener("change", (e) =>
+  envoyerControle({ action: "vitesse_voix", valeur: Number(e.target.value) }));
+$("finIntelligente").addEventListener("change", (e) =>
+  envoyerControle({ action: "fin_intelligente", valeur: e.target.checked }));
+$("chatVoix").addEventListener("change", (e) =>
+  envoyerControle({ action: "chat_voix", valeur: e.target.checked }));
+$("enregistrerPrompt").addEventListener("click", () =>
+  envoyerControle({ action: "prompt_systeme", valeur: $("prompt").value }));
+$("whisper").addEventListener("change", (e) =>
+  envoyerControle({ action: "whisper", valeur: e.target.value }));
+for (const [id, action] of [["seuilReveil", "seuil_reveil"], ["silenceFin", "silence_fin"],
+                            ["dureeSuite", "duree_suite"]]) {
+  $(id).addEventListener("change", (e) => envoyerControle({ action, valeur: Number(e.target.value) }));
+}
+
+
+// ------------------------------------------------------------- ecran (cartes)
+// Tout le contenu vient de mails / du web : on construit le DOM en texte brut.
+function el(balise, classe, texte) {
+  const e = document.createElement(balise);
+  if (classe) e.className = classe;
+  if (texte !== undefined && texte !== null) e.textContent = texte;
+  return e;
+}
+function lienSur(url, texte) {
+  const a = el("a", "", texte || url);
+  if (/^https?:\/\//i.test(url || "")) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  return a;
+}
+function hote(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+
+const TYPES_CARTE = { mail: "Mail", mails: "Boîte de réception", images: "Images",
+                      web: "Recherche", texte: "Note" };
+
+let CARTE = null;
+function afficherCarte(c) {
+  CARTE = c;
+  $("visionneuse").classList.remove("ouvert");
+  if (!c) {
+    document.body.classList.remove("ecran-ouvert");
+    $("visionneuse").classList.remove("ouvert");
+    return;
+  }
+  $("ecranType").textContent = TYPES_CARTE[c.type] || "";
+  $("ecranTitre").textContent = c.titre || "";
+  const corps = $("ecranCorps");
+  corps.replaceChildren();
+  if (c.type === "texte") {
+    corps.appendChild(el("div", "texte-corps", c.contenu));
+  } else if (c.type === "mail") {
+    if (c.statut) corps.appendChild(el("span", "badge", "✓ " + c.statut));
+    const dl = el("dl", "mail-entetes");
+    for (const [cle, lib] of [["de", "De"], ["a", "À"], ["objet", "Objet"], ["date", "Date"]]) {
+      if (!c[cle]) continue;
+      dl.append(el("dt", "", lib), el("dd", "", c[cle]));
+    }
+    corps.append(dl, el("div", "mail-corps", c.corps));
+  } else if (c.type === "mails") {
+    const liste = el("div", "liste-mails");
+    for (const m of c.elements || []) {
+      const item = el("div", "item");
+      const l1 = el("div", "ligne1");
+      if (m.non_lu) l1.appendChild(el("span", "point"));
+      l1.append(el("span", "num", m.numero + "."), el("span", "de", m.de), el("span", "date", m.date));
+      item.append(l1, el("div", "objet", m.objet));
+      if (m.extrait) item.appendChild(el("div", "extrait", m.extrait));
+      item.title = "Ouvrir ce mail";
+      item.addEventListener("click", () => envoyerTexte("Ouvre le mail numéro " + m.numero));
+      liste.appendChild(item);
+    }
+    if (!liste.children.length) liste.appendChild(el("p", "sous", "Aucun mail."));
+    corps.appendChild(liste);
+  } else if (c.type === "images") {
+    const g = el("div", "galerie");
+    (c.images || []).forEach((im, i) => {
+      const b = el("button"); b.type = "button"; b.title = im.titre || "";
+      const img = el("img"); img.alt = im.titre || ""; img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.src = im.miniature || im.image;
+      // Une image cassee garde sa place : la numerotation doit rester celle d'ATLAS.
+      img.onerror = () => {
+        if (im.image && img.src !== im.image) { img.src = im.image; return; }
+        img.remove(); b.classList.add("vide"); b.append("image indisponible");
+      };
+      b.append(img, el("span", "numero", String(i + 1)));
+      b.addEventListener("click", () => { if (!b.classList.contains("vide")) ouvrirVisionneuse(im); });
+      g.appendChild(b);
+    });
+    corps.appendChild(g);
+  } else if (c.type === "web") {
+    const r = el("div", "resultats");
+    for (const x of c.resultats || []) {
+      const d = el("div");
+      d.append(lienSur(x.lien, x.titre || x.lien), el("div", "hote", hote(x.lien)));
+      if (x.extrait) d.appendChild(el("p", "", x.extrait));
+      r.appendChild(d);
+    }
+    corps.appendChild(r);
+  }
+  corps.scrollTop = 0;
+  document.body.classList.add("ecran-ouvert");
+}
+
+function ouvrirVisionneuse(im) {
+  const img = $("visionneuseImg");
+  img.src = im.image || im.miniature;
+  img.onerror = () => { if (im.miniature && img.src !== im.miniature) img.src = im.miniature; };
+  const leg = $("visionneuseLegende");
+  leg.replaceChildren(el("span", "", (im.titre || "") + (im.lien ? " · " : "")));
+  if (im.lien) leg.appendChild(lienSur(im.lien, hote(im.lien) || "source"));
+  $("visionneuse").classList.add("ouvert");
+}
+$("visionneuse").addEventListener("click", (e) => {
+  if (e.target.tagName !== "A") $("visionneuse").classList.remove("ouvert");
+});
+$("ecranFermer").addEventListener("click", () => {
+  afficherCarte(null);
+  // Ferme aussi cote serveur, pour qu'un onglet qui se reconnecte ne la rouvre pas.
+  if (location.protocol !== "file:") envoyerControle({ action: "fermer_ecran" });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if ($("visionneuse").classList.contains("ouvert")) $("visionneuse").classList.remove("ouvert");
+  else if (!$("tiroir").classList.contains("ouvert")) $("ecranFermer").click();
+});
+
+// ------------------------------------------------------------- demo (fichier ouvert seul)
+function demonstration() {
+  S.enligne = true; S.modele = "qwen3.5:4b (démo)"; S.stt = "whisper small"; S.routage = "local";
+  const tours = [["Lance Spotify", "lancer_spotify", "Spotify est lancé et la lecture a repris."],
+                 ["Quelle heure est-il ?", "heure_et_date", "Il est vingt-deux heures dix."]];
+  let i = 0, k = 0;
+  setInterval(() => { k++; S.niveauCible = S.etat === "ecoute" || S.etat === "parole"
+    ? 0.25 + 0.25 * Math.abs(Math.sin(k * 0.4)) : 0.03; }, 60);
+  (function tour() {
+    const [q, o, r] = tours[i++ % tours.length];
+    appliquer({ t: "etat", v: "veille" });
+    setTimeout(() => { appliquer({ t: "etat", v: "ecoute" }); appliquer({ t: "vous", texte: q }); }, 1500);
+    setTimeout(() => { appliquer({ t: "etat", v: "reflexion" }); appliquer({ t: "outil", nom: o }); }, 3200);
+    setTimeout(() => { appliquer({ t: "etat", v: "parole" }); appliquer({ t: "jarvis", texte: r }); }, 4600);
+    if (i === 1) setTimeout(() => appliquer({ t: "carte", carte: { type: "mail", titre: "Brouillon",
+      a: "paul@exemple.fr", objet: "Re: Devis", statut: "Brouillon enregistre dans Gmail · non envoye",
+      corps: "Bonjour Paul,\n\nVoici le devis demandé.\n\nAlex" } }), 4800);
+    setTimeout(tour, 7500);
+  })();
+}
+
+// ------------------------------------------------------------- demarrage
+redimensionner();
+majHeure(); setInterval(majHeure, 10000);
+majReleve(); majVoixChat();
+requestAnimationFrame(dessiner);
+if (location.protocol === "file:") demonstration();
+else { connecter(); charger(true); }
+zone.focus();
+</script>
+</body>
+</html>
